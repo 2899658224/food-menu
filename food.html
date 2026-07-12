@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <title>想吃什么？快来点菜</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      background: linear-gradient(135deg, #fff5e6 0%, #ffe8d6 100%);
+      padding: 16px; min-height: 100vh; color: #3e2c1b;
+    }
+    .container { max-width: 600px; margin: 0 auto; }
+    .header { text-align: center; margin-bottom: 20px; }
+    .header h1 {
+      font-size: 28px; font-weight: 700;
+      background: linear-gradient(135deg, #d95d39, #f0a25b);
+      -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+      background-clip: text; margin-bottom: 8px;
+    }
+    .header p { color: #8b5a3c; font-size: 14px; }
+    .category {
+      background: #ffffffdd; backdrop-filter: blur(6px);
+      border-radius: 20px; padding: 16px; margin-bottom: 16px;
+      box-shadow: 0 8px 18px rgba(160,100,40,0.08); border: 1px solid #ffe0c0;
+    }
+    .category-title {
+      font-size: 18px; font-weight: 700; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 6px; color: #6b3e26;
+    }
+    .food-grid { display: flex; flex-wrap: wrap; gap: 10px; }
+    .food-item {
+      background: #fef9f3; border: 1.5px solid #f3dcc8; border-radius: 30px;
+      padding: 8px 16px; font-size: 14px; font-weight: 500; color: #5e3a24;
+      display: flex; align-items: center; gap: 6px; cursor: pointer;
+      transition: all 0.2s ease; user-select: none; background: #fffbf6;
+    }
+    .food-item.selected {
+      background: #ffefe2; border-color: #e07b4b; color: #b6491e;
+      box-shadow: 0 2px 8px rgba(224,123,75,0.15);
+    }
+    .food-item.selected::after { content: "✓"; font-size: 14px; margin-left: 2px; color: #d95d39; font-weight: bold; }
+    .food-item:active { transform: scale(0.96); }
+    .sticky-footer {
+      position: sticky; bottom: 16px; margin-top: 24px;
+      display: flex; justify-content: center; gap: 12px; flex-wrap: wrap;
+    }
+    .btn {
+      background: #d95d39; border: none; color: white; font-size: 16px; font-weight: 600;
+      padding: 14px 32px; border-radius: 50px; box-shadow: 0 6px 16px rgba(217,93,57,0.35);
+      cursor: pointer; transition: 0.2s; letter-spacing: 0.5px;
+    }
+    .btn:active { background: #c04a2a; transform: scale(0.97); }
+    .btn-outline {
+      background: #fff5ec; color: #b45a30;
+      box-shadow: 0 4px 12px rgba(180,90,48,0.15); border: 1px solid #e0a77b;
+    }
+    .modal-overlay {
+      display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: rgba(0,0,0,0.5); backdrop-filter: blur(4px); z-index: 1000;
+      justify-content: center; align-items: center;
+    }
+    .modal {
+      background: white; border-radius: 28px; padding: 24px;
+      width: 90%; max-width: 400px; max-height: 70vh; overflow-y: auto;
+      box-shadow: 0 20px 40px rgba(0,0,0,0.2);
+    }
+    .modal h3 { margin-bottom: 16px; color: #5e3a24; font-size: 20px; display: flex; align-items: center; gap: 6px; }
+    .selected-list {
+      background: #fdf6f0; border-radius: 16px; padding: 12px; margin-bottom: 16px;
+      font-size: 15px; line-height: 1.8; color: #3e2c1b;
+      white-space: pre-wrap; word-break: break-all;
+    }
+    .copy-btn { background: #5e3a24; color: white; border: none; border-radius: 30px; padding: 10px 20px; font-weight: 600; margin-right: 8px; cursor: pointer; }
+    .close-btn { background: #eee; border: none; border-radius: 30px; padding: 10px 20px; font-weight: 600; color: #333; cursor: pointer; }
+    .empty-tip { color: #aaa; text-align: center; padding: 20px; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <div class="header">
+    <h1>🍢 今晚吃什么？</h1>
+    <p>点击菜品直接勾选，选完点下方按钮看结果</p>
+  </div>
+  <div id="food-container"></div>
+  <div class="sticky-footer">
+    <button class="btn" id="showResultBtn">📋 查看已选 (<span id="countSpan">0</span>)</button>
+    <button class="btn btn-outline" id="clearAllBtn">🔄 清空全部</button>
+  </div>
+</div>
+<div class="modal-overlay" id="modalOverlay">
+  <div class="modal">
+    <h3>✅ 你的选择</h3>
+    <div class="selected-list" id="selectedListText">暂无选择</div>
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <div>
+        <button class="copy-btn" id="copyBtn">📝 复制结果</button>
+        <button class="close-btn" id="closeModalBtn">关闭</button>
+      </div>
+      <span style="font-size:12px; color:#999;" id="copyFeedback"></span>
+    </div>
+  </div>
+</div>
+<script>
+  (function() {
+    const categories = [
+      { title: "🍖 炸烤小吃", items: ["臭豆腐","炸鸡锁骨","炸鸡排","炸鸡腿","炸鸡翅","炸串","烤面筋","烤鱿鱼","烤生蚝","烤羊肉串","烤鸡翅","烤红薯","烤冷面","轰炸大鱿鱼","骨肉相连","烤面筋卷","烤猪蹄"] },
+      { title: "🍜 粉面主食", items: ["酸辣粉","麻辣烫","关东煮","凉皮","凉面","炒面","炒河粉","炒饭","手抓饼","鸡蛋灌饼","煎饼果子","肉夹馍","驴肉火烧","烤饼","肠粉","萧县卷面皮","宿州擀面皮","萧县水烙馍","油炸卷馍"] },
+      { title: "🍲 汤羹热食", items: ["胡辣汤","豆腐脑","豆浆","麻辣串串香","冒菜","砂锅米线","过桥米线","粉丝汤","萝卜牛杂","宿州SA汤"] },
+      { title: "🍡 甜点与其他", items: ["章鱼小丸子","炸臭豆腐","炸年糕","炸香蕉","炸鲜奶","炒酸奶","冰糖葫芦","棉花糖","砀山糖水黄桃","灵璧游集糕点"] },
+      { title: "🐔 宿州传统名菜", items: ["符离集烧鸡","萧县鱼咬羊","皇藏峪蘑菇鸡","灵璧霸王别姬","埇桥栏杆牛肉","萧县羊肉汤","小鸡喝饼","大店五香兔肉","砀山酥梨盏","泗县金丝绞瓜","埇桥八大碗","宿州地锅鸡","五柳蘑菇鸡"] },
+      { title: "🏅 非遗与金牌小吃", items: ["蕲县马蹄烧饼","萧县面皮","泗县刘圩水发面","砀山水煎包","草沟烧饼"] },
+      { title: "🌅 早餐与夜市", items: ["SA汤配马蹄烧饼","萧县羊肉汤配烙馍","宿州锅贴饺","宿州煎包","油条灌蛋","泗县豆腐脑","宿州蒸饺","宿州包子","宿州烫面","宿州铁板鱿鱼"] }
+    ];
+    const container = document.getElementById('food-container');
+    const selectedSet = new Set();
+    categories.forEach(cat => {
+      const catDiv = document.createElement('div');
+      catDiv.className = 'category';
+      catDiv.innerHTML = `<div class="category-title">${cat.title}</div><div class="food-grid"></div>`;
+      const grid = catDiv.querySelector('.food-grid');
+      cat.items.forEach(foodName => {
+        const item = document.createElement('div');
+        item.className = 'food-item';
+        item.textContent = foodName;
+        item.dataset.name = foodName;
+        item.addEventListener('click', function(e) {
+          e.preventDefault();
+          this.classList.toggle('selected');
+          if (this.classList.contains('selected')) selectedSet.add(foodName);
+          else selectedSet.delete(foodName);
+          updateCountAndButtons();
+        });
+        grid.appendChild(item);
+      });
+      container.appendChild(catDiv);
+    });
+    function updateCountAndButtons() { document.getElementById('countSpan').textContent = selectedSet.size; }
+    document.getElementById('showResultBtn').addEventListener('click', () => {
+      const modal = document.getElementById('modalOverlay');
+      const listDiv = document.getElementById('selectedListText');
+      if (selectedSet.size === 0) listDiv.innerHTML = '<div class="empty-tip">还没有选任何菜哦～</div>';
+      else {
+        const arr = Array.from(selectedSet).map((name, idx) => `${idx+1}. ${name}`);
+        listDiv.textContent = arr.join('\n');
+      }
+      modal.style.display = 'flex';
+      document.getElementById('copyFeedback').textContent = '';
+    });
+    document.getElementById('closeModalBtn').addEventListener('click', () => { document.getElementById('modalOverlay').style.display = 'none'; });
+    document.getElementById('modalOverlay').addEventListener('click', function(e) { if (e.target === this) this.style.display = 'none'; });
+    document.getElementById('copyBtn').addEventListener('click', async () => {
+      const listDiv = document.getElementById('selectedListText');
+      const text = listDiv.textContent || '';
+      if (!text.trim() || text.includes('暂无')) { document.getElementById('copyFeedback').textContent = '没有内容可复制'; return; }
+      try {
+        await navigator.clipboard.writeText(text);
+        document.getElementById('copyFeedback').textContent = '已复制！';
+      } catch (err) {
+        const range = document.createRange();
+        range.selectNodeContents(listDiv);
+        const selection = window.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        document.getElementById('copyFeedback').textContent = '请手动复制';
+        setTimeout(() => selection.removeAllRanges(), 2000);
+      }
+    });
+    document.getElementById('clearAllBtn').addEventListener('click', () => {
+      if (selectedSet.size === 0) return;
+      selectedSet.clear();
+      document.querySelectorAll('.food-item.selected').forEach(el => el.classList.remove('selected'));
+      updateCountAndButtons();
+    });
+    updateCountAndButtons();
+  })();
+</script>
+</body>
+</html>
